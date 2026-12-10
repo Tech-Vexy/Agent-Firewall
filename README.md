@@ -9,6 +9,7 @@ Whether you are building an agent from scratch, using frameworks like LangChain 
 - **Modular Rules Engine:** Evaluate threats across three distinct phases: Ingress (Prompt Injection), Runtime/Tool Call (Destructive Commands), and Egress (Data Exfiltration).
 - **Predictive Threat Detection:** Maintains session memory to catch multi-step attacks and zero-day anomalies using an external LLM scanner.
 - **Middleware Integrations:** Easy-to-use Python decorators (`@protect_ingress`, `@protect_tool`, `@protect_egress`) to secure your functions seamlessly.
+- **Framework-Neutral Hooks:** A dependency-free lifecycle adapter for model input, tool execution, and final output hooks in agent frameworks.
 - **Firewall as a Service (FWaaS):** Run the firewall as a standalone REST API to protect agents written in TypeScript, Go, or any other language.
 
 ## Documentation
@@ -24,7 +25,10 @@ Dive into our dedicated documentation to learn how to secure your agents:
 ## Installation
 
 ```bash
-pip install agent-firewall
+pip install agent-firewall[llm]
 ```
+
+Extras: `[llm]` for the built-in OpenAI-compatible scanner, `[fwaas]` for the
+REST API service, `[dev]` for tests and examples.
 
 *(Note: Ensure you have `OPENAI_API_KEY` set in your environment if using the predictive LLM scanner).*

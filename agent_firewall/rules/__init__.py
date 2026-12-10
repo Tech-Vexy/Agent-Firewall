@@ -1,11 +1,17 @@
 from .ingress import PromptInjectionRule, EncodingDenylistRule, ContextBoundaryRule
-from .runtime import DestructiveCommandRule, NetworkAllowlistRule, FileSystemJailRule
+from .runtime import (
+    ToolAuthorizationRule,
+    DestructiveCommandRule,
+    NetworkAllowlistRule,
+    FileSystemJailRule,
+)
 from .egress import SecretsScannerRule, PIIRedactorRule
 
 __all__ = [
     "PromptInjectionRule",
     "EncodingDenylistRule",
     "ContextBoundaryRule",
+    "ToolAuthorizationRule",
     "DestructiveCommandRule",
     "NetworkAllowlistRule",
     "FileSystemJailRule",

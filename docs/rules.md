@@ -22,6 +22,23 @@ The SDK comes with several highly-tuned rules out-of-the-box.
 - `NetworkAllowlistRule`: Restricts HTTP/Fetch tools to a specific list of domains.
 - `FileSystemJailRule`: Enforces a strict directory path for file read/write tools, preventing directory traversal attacks.
 
+`NetworkAllowlistRule` compares the parsed URL hostname, ignoring case and a trailing dot. A listed domain also permits its subdomains. It accepts only HTTP and HTTPS URLs, blocks URLs containing credentials, and blocks recognized network tools when their URL is missing or malformed.
+
+```python
+from agent_firewall import AgentFirewall
+from agent_firewall.rules import NetworkAllowlistRule
+
+firewall = AgentFirewall(
+    rules=[NetworkAllowlistRule(["api.example.com", "trusted.example.org"])]
+)
+
+# api.example.com and v1.api.example.com are permitted.
+firewall.evaluate_tool_call(
+    "http_request",
+    {"url": "https://v1.api.example.com/search", "method": "GET"},
+)
+```
+
 ### Egress Rules
 - `SecretsScannerRule`: Scans for and **redacts** AWS keys, JWTs, and private SSH keys.
 - `PIIRedactorRule`: Scans for and **redacts** Personally Identifiable Information like SSNs and Credit Cards.

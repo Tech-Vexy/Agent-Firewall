@@ -1,12 +1,19 @@
 import json
-from openai import OpenAI
 from typing import List
 from .models import Intent, ScanResult
+from .exceptions import ScannerError
 
 class LLMScanner:
     """Uses an external LLM to classify input text/code for malicious intents."""
 
     def __init__(self, model: str = "gpt-4o-mini", api_key: str | None = None, base_url: str | None = None):
+        try:
+            from openai import OpenAI
+        except ImportError as e:
+            raise ImportError(
+                "The 'openai' package is required for LLMScanner. "
+                "Install it with `pip install agent-firewall[llm]`."
+            ) from e
         self.model = model
         # Initialize OpenAI client (can also connect to vLLM, Ollama via base_url)
         self.client = OpenAI(api_key=api_key, base_url=base_url)
@@ -57,9 +64,9 @@ class LLMScanner:
             )
 
         except Exception as e:
-            # If the scanner fails, we might want to default to block (fail-closed) or allow (fail-open).
-            # For this MVP, we will let the exception bubble up or log it. Let's raise a RuntimeError.
-            raise RuntimeError(f"LLM Scanner failed: {str(e)}")
+            # Scanner failures are surfaced as a typed error; AgentFirewall
+            # decides whether to fail open or closed based on its config.
+            raise ScannerError(f"LLM Scanner failed: {str(e)}") from e
 
     def _build_system_prompt(self, intents: List[Intent]) -> str:
         intents_desc = "\n".join([f"- {i.name}: {i.description}" for i in intents])

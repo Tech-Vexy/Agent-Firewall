@@ -1,3 +1,4 @@
+import asyncio
 import pytest
 from agent_firewall import AgentFirewall, protect_tool, protect_egress
 from agent_firewall.llm_scanner import LLMScanner
@@ -86,8 +87,8 @@ def test_protect_egress_custom_extractor_returns_none(mock_scanner):
     assert res == "complex_object"
     firewall.evaluate_egress.assert_not_called()
 
-def test_protect_egress_non_string_result(mock_scanner):
-    """Test that protect_egress does not overwrite non-string return values."""
+def test_protect_egress_fails_closed_for_modified_non_string_result(mock_scanner):
+    """Test that structured output cannot bypass a requested redaction."""
     firewall = AgentFirewall(scanner=mock_scanner)
     # mock evaluate_egress to simulate a REDACT modification
     firewall.evaluate_egress = MagicMock(return_value="REDACTED")
@@ -96,8 +97,102 @@ def test_protect_egress_non_string_result(mock_scanner):
     def my_agent_dict():
         return {"data": "secret"}
 
-    res = my_agent_dict()
-    # evaluate was called with the dict (which the rule should handle via allow)
+    with pytest.raises(ValueError, match="replace_output callback"):
+        my_agent_dict()
+
     firewall.evaluate_egress.assert_called_once_with({"data": "secret"})
-    # but the result should NOT be replaced by the string "REDACTED"
-    assert res == {"data": "secret"}
+
+
+def test_protect_egress_preserves_unmodified_structured_result(mock_scanner):
+    firewall = AgentFirewall(scanner=mock_scanner)
+    firewall.evaluate_egress = MagicMock(side_effect=lambda payload: payload)
+
+    @protect_egress(firewall=firewall)
+    def my_agent():
+        return {"data": "safe"}
+
+    assert my_agent() == {"data": "safe"}
+
+
+def test_protect_egress_replaces_extracted_structured_output(mock_scanner):
+    firewall = AgentFirewall(scanner=mock_scanner)
+    firewall.evaluate_egress = MagicMock(return_value="redacted secret")
+
+    @protect_egress(
+        firewall=firewall,
+        extract_output=lambda result: result["data"],
+        replace_output=lambda result, payload: {**result, "data": payload},
+    )
+    def my_agent():
+        return {"data": "secret", "status": "ok"}
+
+    assert my_agent() == {"data": "redacted secret", "status": "ok"}
+    firewall.evaluate_egress.assert_called_once_with("secret")
+
+
+def test_async_protect_ingress(mock_scanner):
+    firewall = AgentFirewall(scanner=mock_scanner)
+    firewall.verify = MagicMock()
+
+    from agent_firewall import protect_ingress
+
+    @protect_ingress(firewall=firewall)
+    async def async_agent(prompt: str):
+        return f"processed: {prompt}"
+
+    result = asyncio.run(async_agent("safe prompt"))
+
+    assert result == "processed: safe prompt"
+    firewall.verify.assert_called_once_with("safe prompt", session_id=None)
+
+
+def test_async_protect_tool_blocks_before_execution(mock_scanner):
+    firewall = AgentFirewall(scanner=mock_scanner)
+    firewall.evaluate_tool_call = MagicMock(side_effect=RuntimeError("blocked"))
+    executed = False
+
+    @protect_tool(firewall=firewall, tool_name="async_tool")
+    async def async_tool(command: str):
+        nonlocal executed
+        executed = True
+        return "executed"
+
+    with pytest.raises(RuntimeError, match="blocked"):
+        asyncio.run(async_tool("dangerous command"))
+
+    assert executed is False
+    firewall.evaluate_tool_call.assert_called_once_with(
+        "async_tool", {"command": "dangerous command"}
+    )
+
+
+def test_async_protect_egress_redacts_result(mock_scanner):
+    firewall = AgentFirewall(scanner=mock_scanner)
+    firewall.evaluate_egress = MagicMock(return_value="redacted output")
+
+    @protect_egress(firewall=firewall)
+    async def async_agent():
+        return "original output"
+
+    result = asyncio.run(async_agent())
+
+    assert result == "redacted output"
+    firewall.evaluate_egress.assert_called_once_with("original output")
+
+
+def test_async_protect_egress_replaces_extracted_structured_output(mock_scanner):
+    firewall = AgentFirewall(scanner=mock_scanner)
+    firewall.evaluate_egress = MagicMock(return_value="redacted secret")
+
+    @protect_egress(
+        firewall=firewall,
+        extract_output=lambda result: result["data"],
+        replace_output=lambda result, payload: {**result, "data": payload},
+    )
+    async def async_agent():
+        return {"data": "secret", "status": "ok"}
+
+    result = asyncio.run(async_agent())
+
+    assert result == {"data": "redacted secret", "status": "ok"}
+    firewall.evaluate_egress.assert_called_once_with("secret")

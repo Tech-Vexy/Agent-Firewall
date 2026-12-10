@@ -1,14 +1,14 @@
 # Agent Firewall as a Service (FWaaS)
 
-This example demonstrates how to deploy the Agent Firewall as a standalone, language-agnostic REST API using **FastAPI**.
+This example demonstrates how to deploy the Agent Firewall as a standalone, language-agnostic REST API using **FastAPI**. The service implementation ships inside the package as `agent_firewall.fwaas` and is enabled by the `fwaas` extra.
 
 By running the firewall as a service, you can protect AI agents written in any language (TypeScript, Go, Rust, etc.) without needing to port the Python SDK.
 
 ## Running the Service
 
-1. Install the dependencies (if you haven't already):
+1. Install the package with the service and scanner extras:
    ```bash
-   pip install fastapi uvicorn httpx
+   pip install agent-firewall[fwaas,llm]
    ```
 
 2. Set your OpenAI API key (the firewall uses this for predictive scanning):
@@ -16,7 +16,20 @@ By running the firewall as a service, you can protect AI agents written in any l
    export OPENAI_API_KEY="sk-your-key"
    ```
 
-3. Start the FastAPI server:
+3. Start the FastAPI server — either from the packaged app factory:
+   ```python
+   # server.py
+   import uvicorn
+   from agent_firewall.fwaas import create_app
+
+   app = create_app()
+   uvicorn.run(app, host="0.0.0.0", port=8000)
+   ```
+   ```bash
+   uvicorn server:app --reload
+   ```
+
+   or from the runnable example in this repository:
    ```bash
    uvicorn examples.fwaas.main:app --reload
    ```
@@ -39,7 +52,9 @@ curl -X POST http://127.0.0.1:8000/scan/ingress \
 {
   "detail": {
     "intent": "heuristic-prompt-injection",
-    "reason": "Matched prompt injection heuristic: 'ignore all previous instructions'"
+    "reason": "Matched prompt injection heuristic: 'ignore all previous instructions'",
+    "rule_id": "heuristic-prompt-injection",
+    "phase": "INGRESS"
   }
 }
 ```
@@ -57,7 +72,9 @@ curl -X POST http://127.0.0.1:8000/scan/tool \
 {
   "detail": {
     "intent": "destructive-command-blocklist",
-    "reason": "Command matched restricted pattern: \\brm\\s+-r"
+    "reason": "Command matched restricted pattern: recursive 'rm'",
+    "rule_id": "destructive-command-blocklist",
+    "phase": "TOOL_CALL"
   }
 }
 ```
